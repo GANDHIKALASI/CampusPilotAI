@@ -50,12 +50,17 @@ class GeminiService:
         )
         return contents
 
-    async def generate_response(self, request: ChatRequest) -> ChatResponse:
-        primary_model = request.model or self.settings.gemini_model
-        fallback_candidates = [primary_model]
+    def _candidate_models(self, requested_model: str | None) -> List[str]:
+        """Return ordered unique candidate models starting with the requested or default model."""
+        primary_model = requested_model or self.settings.gemini_model
+        candidates = [primary_model]
         for candidate in ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.8-flash"]:
-            if candidate not in fallback_candidates:
-                fallback_candidates.append(candidate)
+            if candidate not in candidates:
+                candidates.append(candidate)
+        return candidates
+
+    async def generate_response(self, request: ChatRequest) -> ChatResponse:
+        fallback_candidates = self._candidate_models(request.model)
 
         contents = self._build_contents(request.message, request.history)
         config = types.GenerateContentConfig(
@@ -89,7 +94,7 @@ class GeminiService:
         raise RuntimeError(f"All Gemini models exhausted. Last error: {last_error}")
 
     async def stream_response(self, request: ChatRequest) -> AsyncIterator[str]:
-        model = request.model or self.settings.gemini_model
+        fallback_candidates = self._candidate_models(request.model)
         contents = self._build_contents(request.message, request.history)
 
         config = types.GenerateContentConfig(
@@ -97,21 +102,41 @@ class GeminiService:
             system_instruction=self.settings.system_instruction,
         )
 
-        try:
-            stream = await self.client.aio.models.generate_content_stream(
-                model=model,
-                contents=contents,
-                config=config,
-            )
-            async for chunk in stream:
-                if chunk.text:
-                    yield chunk.text
-        except APIError as exc:
-            logger.error("Gemini streaming API Error: %s", exc)
-            yield f"\n[Error: {exc.message}]"
-        except Exception as exc:
-            logger.exception("Gemini streaming unexpected error: %s", exc)
-            yield f"\n[Service Error: {str(exc)}]"
+        last_error: Exception | None = None
+        for model in fallback_candidates:
+            yielded_any = False
+            try:
+                stream = await self.client.aio.models.generate_content_stream(
+                    model=model,
+                    contents=contents,
+                    config=config,
+                )
+                async for chunk in stream:
+                    if chunk.text:
+                        yielded_any = True
+                        yield chunk.text
+                return
+            except APIError as exc:
+                last_error = exc
+                if yielded_any:
+                    logger.error("Gemini streaming API Error mid-stream on '%s': %s", model, exc)
+                    yield f"\n[Error: {exc.message}]"
+                    return
+                logger.warning("Gemini streaming model '%s' failed (%s). Trying fallback...", model, exc.message)
+                continue
+            except Exception as exc:
+                last_error = exc
+                if yielded_any:
+                    logger.exception("Gemini streaming unexpected error mid-stream on '%s': %s", model, exc)
+                    yield f"\n[Service Error: {str(exc)}]"
+                    return
+                logger.warning("Gemini streaming unexpected error on '%s': %s. Trying fallback...", model, exc)
+                continue
+
+        if isinstance(last_error, APIError):
+            yield f"\n[Error: {last_error.message}]"
+        else:
+            yield f"\n[Service Error: {str(last_error)}]"
 
 
 _gemini_service: GeminiService | None = None
