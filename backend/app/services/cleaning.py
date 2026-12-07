@@ -20,6 +20,16 @@ class TextCleaner:
         # Regex to match horizontal whitespace (spaces, tabs, non-breaking spaces) that repeat more than once,
         # but only on lines that are not code blocks (handled carefully)
         self._non_breaking_space_pattern = re.compile(r"[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]")
+        # Zero-width & soft-hyphen artifacts frequently emitted by PDF extractors
+        self._invisible_chars_pattern = re.compile(r"[\u200b\u200c\u200d\ufeff\u00ad]")
+        # Common typographic ligatures in academic PDFs
+        self._ligature_table = str.maketrans({
+            "\ufb00": "ff",
+            "\ufb01": "fi",
+            "\ufb02": "fl",
+            "\ufb03": "ffi",
+            "\ufb04": "ffl",
+        })
 
     def clean_text(self, text: str) -> str:
         """Clean raw extracted document text conservatively.
@@ -36,8 +46,10 @@ class TextCleaner:
         if not text or not text.strip():
             return ""
 
-        # Step 1: Replace non-standard unicode whitespace with standard space
-        cleaned = self._non_breaking_space_pattern.sub(" ", text)
+        # Step 1: Normalize ligatures, strip invisible PDF artifacts, and normalize unicode spaces
+        cleaned = text.translate(self._ligature_table)
+        cleaned = self._invisible_chars_pattern.sub("", cleaned)
+        cleaned = self._non_breaking_space_pattern.sub(" ", cleaned)
 
         # Step 2: Fix hyphenated word breaks from PDF column/page line wraps
         # e.g., "algo-\nrithm" -> "algorithm"
