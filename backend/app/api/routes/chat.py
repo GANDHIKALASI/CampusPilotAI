@@ -15,6 +15,16 @@ from app.services.visitor_limiter import VisitorSessionTracker, get_visitor_trac
 router = APIRouter(prefix="/chat", tags=["Chat"])
 
 
+def _resolve_visitor_session_id(raw_request: Request, x_visitor_session_id: str | None) -> str:
+    """Derive a non-empty visitor rate-limit key, falling back to forwarded client IP."""
+    clean_sid = (x_visitor_session_id or "").strip()
+    if clean_sid:
+        return clean_sid
+    forwarded_for = (raw_request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    client_ip = forwarded_for or (raw_request.client.host if raw_request.client else "unknown_client")
+    return f"ip_{client_ip}"
+
+
 @router.post(
     "",
     response_model=ChatResponse,
@@ -37,8 +47,7 @@ async def chat_endpoint(
         )
 
     # 2. Derive visitor session identifier
-    client_ip = raw_request.client.host if raw_request.client else "unknown_client"
-    session_id = x_visitor_session_id.strip() if x_visitor_session_id else f"ip_{client_ip}"
+    session_id = _resolve_visitor_session_id(raw_request, x_visitor_session_id)
 
     # 3. Check visitor rate limit
     is_allowed, current_count, remaining = visitor_tracker.check_limit(session_id)
