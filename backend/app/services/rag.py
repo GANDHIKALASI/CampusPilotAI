@@ -150,7 +150,8 @@ class RAGService:
             semester_id=semester_id,
             unit_id=unit_id,
         )
-        filtered_chunks = self._deduplicate_chunks(filtered_chunks)[:effective_top_k]
+        filtered_chunks = self._deduplicate_chunks(filtered_chunks)
+        filtered_chunks = self._rerank_hybrid(clean_query, filtered_chunks)[:effective_top_k]
 
         # 3. Handle empty retrieval or below-threshold chunks gracefully
         if not filtered_chunks:
@@ -294,6 +295,42 @@ class RAGService:
                 kept_token_sets.append((chunk.document_id, tokens))
 
         return kept
+
+    @staticmethod
+    def _rerank_hybrid(query: str, chunks: List[SearchResultChunk], semantic_weight: float = 0.85) -> List[SearchResultChunk]:
+        """Rerank threshold-verified chunks using a hybrid of cosine similarity and lexical term overlap.
+
+        Boosts chunks containing exact technical abbreviations/terms (e.g. CIDR, TLB, ACID)
+        while preserving each chunk's original semantic similarity_score for citation metadata.
+        """
+        if len(chunks) <= 1:
+            return chunks
+
+        stopwords = {
+            "a", "an", "and", "are", "as", "at", "be", "by", "can", "define",
+            "describe", "do", "does", "explain", "for", "from", "how", "in",
+            "is", "it", "its", "of", "on", "or", "that", "the", "this", "to",
+            "what", "when", "where", "which", "who", "why", "with",
+        }
+        raw_tokens = re.findall(r"[a-z0-9+]+", query.lower())
+        query_terms = {t for t in raw_tokens if len(t) >= 2 and t not in stopwords}
+        if not query_terms:
+            return chunks
+
+        normalized_query = " ".join(raw_tokens)
+
+        def hybrid_key(chunk: SearchResultChunk) -> Tuple[float, float]:
+            content_lower = chunk.content.lower()
+            content_tokens = set(re.findall(r"[a-z0-9+]+", content_lower))
+            matched = len(query_terms & content_tokens)
+            lexical_ratio = matched / len(query_terms)
+            # Small bonus when a multi-word query phrase appears verbatim
+            if len(raw_tokens) >= 2 and normalized_query in " ".join(re.findall(r"[a-z0-9+]+", content_lower)):
+                lexical_ratio = min(1.0, lexical_ratio + 0.15)
+            combined = (semantic_weight * chunk.similarity_score) + ((1.0 - semantic_weight) * lexical_ratio)
+            return (combined, chunk.similarity_score)
+
+        return sorted(chunks, key=hybrid_key, reverse=True)
 
     def extract_citations(
         self,
