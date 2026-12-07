@@ -163,7 +163,6 @@ class SemanticSearchService:
                     semester_uuid,
                     unit_uuid,
                 )
-                await pg_conn.close()
 
                 for r in rows:
                     ranked_results.append(
@@ -191,6 +190,7 @@ class SemanticSearchService:
                 )
             except Exception as pg_err:
                 logger.error("Direct PostgreSQL semantic search failed: %s", pg_err)
+            finally:
                 await pg_conn.close()
 
         # 6. Path B: Supabase PostgREST client with match_document_chunks RPC or chunk query
