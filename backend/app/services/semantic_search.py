@@ -56,6 +56,61 @@ class SemanticSearchService:
             logger.warning("Direct PostgreSQL connection to %s failed: %s", self.database_url, exc)
             return None
 
+    @staticmethod
+    def _doc_matches_filters(
+        doc_meta: Dict[str, Any],
+        document_id: Optional[str] = None,
+        subject_id: Optional[str] = None,
+        semester_id: Optional[str] = None,
+        unit_id: Optional[str] = None,
+    ) -> bool:
+        """Check whether a document's metadata satisfies optional academic scope filters."""
+        if document_id and str(doc_meta.get("id") or "") != str(document_id):
+            return False
+        if subject_id and str(doc_meta.get("subject_id") or "") != str(subject_id):
+            return False
+        if semester_id and str(doc_meta.get("semester_id") or "") != str(semester_id):
+            return False
+        if unit_id and str(doc_meta.get("unit_id") or "") != str(unit_id):
+            return False
+        return True
+
+    @staticmethod
+    def _score_and_rank_chunks(
+        candidate_chunks: List[Dict[str, Any]],
+        query_vector: List[float],
+        threshold: float,
+        top_k: int,
+    ) -> List[SearchResultChunk]:
+        """Score candidate chunks by cosine similarity, filter by threshold, and rank top_k."""
+        scored = []
+        for c in candidate_chunks:
+            if not c.get("embedding"):
+                continue
+            chunk_vec = pg_string_to_vector(c["embedding"])
+            sim = EmbeddingService.cosine_similarity(chunk_vec, query_vector)
+            if sim >= threshold:
+                scored.append((sim, c))
+
+        scored.sort(key=lambda x: x[0], reverse=True)
+        results: List[SearchResultChunk] = []
+        for sim, c in scored[:top_k]:
+            results.append(
+                SearchResultChunk(
+                    chunk_id=str(c.get("id", f"{c.get('document_id')}_{c.get('chunk_index')}")),
+                    document_id=str(c["document_id"]),
+                    filename=c.get("filename", "document.pdf"),
+                    chunk_index=c["chunk_index"],
+                    page_number=c["page_number"],
+                    content=c["content"],
+                    similarity_score=round(sim, 4),
+                    scope=c.get("scope", "personal"),
+                    token_count=c.get("token_count", 0),
+                    character_count=c.get("character_count", len(c["content"])),
+                )
+            )
+        return results
+
     async def search(
         self,
         user_id: str,
@@ -236,9 +291,17 @@ class SemanticSearchService:
             # Attempt 2: Retrieve authorized chunks with non-null embeddings from Supabase
             try:
                 docs = await self.supabase_service.list_user_documents(user_id=user_id)
-                doc_map = {d["id"]: d for d in docs}
-                if document_id:
-                    doc_map = {k: v for k, v in doc_map.items() if k == document_id}
+                doc_map = {
+                    d["id"]: d
+                    for d in docs
+                    if self._doc_matches_filters(
+                        d,
+                        document_id=document_id,
+                        subject_id=subject_id,
+                        semester_id=semester_id,
+                        unit_id=unit_id,
+                    )
+                }
 
                 if doc_map:
                     candidate_chunks = []
@@ -254,32 +317,12 @@ class SemanticSearchService:
                             c["filename"] = d_meta.get("filename", "document.pdf")
                             candidate_chunks.append(c)
 
-                    # Compute cosine similarity and rank
-                    scored = []
-                    for c in candidate_chunks:
-                        if not c.get("embedding"):
-                            continue
-                        chunk_vec = pg_string_to_vector(c["embedding"])
-                        sim = EmbeddingService.cosine_similarity(chunk_vec, validated_query_vector)
-                        if sim >= effective_threshold:
-                            scored.append((sim, c))
-
-                    scored.sort(key=lambda x: x[0], reverse=True)
-                    for sim, c in scored[:effective_top_k]:
-                        ranked_results.append(
-                            SearchResultChunk(
-                                chunk_id=str(c["id"]),
-                                document_id=str(c["document_id"]),
-                                filename=c.get("filename", "document.pdf"),
-                                chunk_index=c["chunk_index"],
-                                page_number=c["page_number"],
-                                content=c["content"],
-                                similarity_score=round(sim, 4),
-                                scope=c.get("scope", "personal"),
-                                token_count=c.get("token_count", 0),
-                                character_count=c.get("character_count", len(c["content"])),
-                            )
-                        )
+                    ranked_results = self._score_and_rank_chunks(
+                        candidate_chunks=candidate_chunks,
+                        query_vector=validated_query_vector,
+                        threshold=effective_threshold,
+                        top_k=effective_top_k,
+                    )
 
                     elapsed_ms = (time.perf_counter() - start_time) * 1000.0
                     return SemanticSearchResponse(
@@ -296,7 +339,14 @@ class SemanticSearchService:
         dev_docs = self.supabase_service._dev_documents
         candidate_dev_chunks = []
         for d_id, d_meta in dev_docs.items():
-            if document_id and d_id != document_id:
+            doc_record = {"id": d_id, **d_meta}
+            if not self._doc_matches_filters(
+                doc_record,
+                document_id=document_id,
+                subject_id=subject_id,
+                semester_id=semester_id,
+                unit_id=unit_id,
+            ):
                 continue
             is_owner = (d_meta.get("user_id") == user_id)
             is_shared = (d_meta.get("scope") == "shared")
@@ -307,31 +357,12 @@ class SemanticSearchService:
                     c_copy["filename"] = d_meta.get("filename", "document.pdf")
                     candidate_dev_chunks.append(c_copy)
 
-        scored_dev = []
-        for c in candidate_dev_chunks:
-            if not c.get("embedding"):
-                continue
-            chunk_vec = pg_string_to_vector(c["embedding"])
-            sim = EmbeddingService.cosine_similarity(chunk_vec, validated_query_vector)
-            if sim >= effective_threshold:
-                scored_dev.append((sim, c))
-
-        scored_dev.sort(key=lambda x: x[0], reverse=True)
-        for sim, c in scored_dev[:effective_top_k]:
-            ranked_results.append(
-                SearchResultChunk(
-                    chunk_id=str(c.get("id", f"{c.get('document_id')}_{c.get('chunk_index')}")),
-                    document_id=str(c["document_id"]),
-                    filename=c.get("filename", "document.pdf"),
-                    chunk_index=c["chunk_index"],
-                    page_number=c["page_number"],
-                    content=c["content"],
-                    similarity_score=round(sim, 4),
-                    scope=c.get("scope", "personal"),
-                    token_count=c.get("token_count", 0),
-                    character_count=c.get("character_count", len(c["content"])),
-                )
-            )
+        ranked_results = self._score_and_rank_chunks(
+            candidate_chunks=candidate_dev_chunks,
+            query_vector=validated_query_vector,
+            threshold=effective_threshold,
+            top_k=effective_top_k,
+        )
 
         elapsed_ms = (time.perf_counter() - start_time) * 1000.0
         return SemanticSearchResponse(
