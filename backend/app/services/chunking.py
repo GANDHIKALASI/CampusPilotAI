@@ -103,6 +103,15 @@ class ChunkingService:
 
         return atoms
 
+    @staticmethod
+    def _join_atoms(atoms: List[str]) -> str:
+        """Join atomic text blocks consistently for token budgeting and final assembly."""
+        if not atoms:
+            return ""
+        if any("\n" in a for a in atoms):
+            return "\n\n".join(atoms)
+        return " ".join(atoms)
+
     def _find_offsets(self, full_page_text: str, chunk_content: str, search_start: int) -> Tuple[int, int]:
         """Find start and end character offsets of chunk content within the page text."""
         # Direct search starting from search_start
@@ -179,8 +188,7 @@ class ChunkingService:
             step_idx = atom_index
             while step_idx < len(atoms):
                 next_atom = atoms[step_idx]
-                separator = "\n\n" if "\n" in next_atom or len(next_atom) > 100 else " "
-                cand_text = separator.join(chunk_atoms + [next_atom]) if chunk_atoms else next_atom
+                cand_text = self._join_atoms(chunk_atoms + [next_atom]) if chunk_atoms else next_atom
                 cand_tokens = self.count_tokens(cand_text)
 
                 if cand_tokens <= target_limit or not chunk_atoms:
@@ -194,10 +202,7 @@ class ChunkingService:
                 # Safety break
                 break
 
-            # Join atoms with natural formatting
-            # Check if atoms look like paragraphs or sentences
-            joined_content = "\n\n".join(chunk_atoms) if any("\n" in a for a in chunk_atoms) else " ".join(chunk_atoms)
-            joined_content = joined_content.strip()
+            joined_content = self._join_atoms(chunk_atoms).strip()
 
             actual_tokens = self.count_tokens(joined_content)
             start_offset, end_offset = self._find_offsets(cleaned_page_text, joined_content, search_cursor)
