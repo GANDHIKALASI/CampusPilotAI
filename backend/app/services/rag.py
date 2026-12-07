@@ -15,7 +15,7 @@ import re
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from app.core.config import Settings, get_settings
-from app.schemas.chat import ChatMessage, ChatRequest
+from app.schemas.chat import ChatMessage, ChatRequest, Role
 from app.schemas.rag import RAGCitation, RAGContext, RAGResult
 from app.schemas.search import SearchResultChunk, SemanticSearchResponse
 from app.services.gemini import GeminiService, get_gemini_service
@@ -331,6 +331,36 @@ class RAGService:
             return (combined, chunk.similarity_score)
 
         return sorted(chunks, key=hybrid_key, reverse=True)
+
+    @staticmethod
+    def contextualize_query(query: str, history: Optional[List[ChatMessage]] = None) -> str:
+        """Enrich ambiguous follow-up queries with the prior user turn for vector retrieval only.
+
+        Does not mutate the stored user message or raw prompt shown to the LLM.
+        """
+        clean_query = (query or "").strip()
+        if not clean_query or not history:
+            return clean_query
+
+        words = re.findall(r"[a-zA-Z0-9+]+", clean_query.lower())
+        referential_tokens = {
+            "it", "its", "that", "this", "they", "them", "those", "these",
+            "above", "previous", "same", "example", "elaborate", "more",
+        }
+        needs_context = (len(words) <= 8 and any(w in referential_tokens for w in words)) or len(words) <= 3
+        if not needs_context:
+            return clean_query
+
+        last_user_msg = next(
+            (m.content.strip() for m in reversed(history) if m.role == Role.USER and m.content and m.content.strip()),
+            None,
+        )
+        if not last_user_msg or last_user_msg.lower() == clean_query.lower():
+            return clean_query
+
+        # Cap prior context so the current follow-up remains dominant in the embedding
+        prior_excerpt = last_user_msg[:180].strip()
+        return f"{clean_query} (context: {prior_excerpt})"
 
     def extract_citations(
         self,

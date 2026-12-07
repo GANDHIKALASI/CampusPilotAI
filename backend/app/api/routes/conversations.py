@@ -256,12 +256,19 @@ async def send_conversation_message(
                 else payload.content
             )
 
-        # Step 3: Retrieve context via RAGService (enforces student isolation & scope)
+        # Step 3: Build conversation history and retrieve context via RAGService
+        historical_messages: List[ChatMessage] = []
+        for m in conv.get("messages", []):
+            role_enum = Role.USER if m["role"] == "user" else Role.MODEL
+            historical_messages.append(ChatMessage(role=role_enum, content=m["content"]))
+
+        retrieval_query = rag_service.contextualize_query(clean_student_query, historical_messages)
+
         doc_id_filter = target_doc["id"] if target_doc else None
         try:
             rag_context = await rag_service.retrieve_context(
                 user_id=user.user_id,
-                query=clean_student_query,
+                query=retrieval_query,
                 document_id=doc_id_filter,
                 raise_on_error=True,
             )
@@ -285,12 +292,7 @@ async def send_conversation_message(
                 detail="Document retrieval service is temporarily unavailable. Please try again.",
             )
 
-        # Step 4: Build conversation history and prepare Gemini request
-        historical_messages: List[ChatMessage] = []
-        for m in conv.get("messages", []):
-            role_enum = Role.USER if m["role"] == "user" else Role.MODEL
-            historical_messages.append(ChatMessage(role=role_enum, content=m["content"]))
-
+        # Step 4: Prepare Gemini request (isolates augmented prompt to current turn)
         chat_req = rag_service.prepare_chat_request(
             raw_query=clean_student_query,
             history=historical_messages,
