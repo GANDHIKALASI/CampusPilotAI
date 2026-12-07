@@ -109,12 +109,19 @@ class RAGService:
         if unit_id:
             academic_filters["unit_id"] = unit_id
 
+        has_academic_filters = bool(subject_id or semester_id or unit_id)
+        candidate_top_k = (
+            min(self.settings.search_max_top_k, max(effective_top_k * 3, 12))
+            if has_academic_filters
+            else effective_top_k
+        )
+
         # 1. Execute semantic search with database-level academic filtering
         try:
             search_kwargs: Dict[str, Any] = {
                 "user_id": user_id,
                 "query": clean_query,
-                "top_k": effective_top_k,
+                "top_k": candidate_top_k,
                 "similarity_threshold": effective_threshold,
                 "document_id": document_id,
             }
@@ -135,7 +142,7 @@ class RAGService:
                 raise RAGRetrievalError(f"Semantic search service failure: {exc}") from exc
             raw_chunks = []
 
-        # 2. Re-verify academic curriculum filters as safeguard
+        # 2. Re-verify academic curriculum filters as safeguard and deduplicate
         filtered_chunks = await self._apply_academic_filters(
             chunks=raw_chunks,
             user_id=user_id,
@@ -143,6 +150,7 @@ class RAGService:
             semester_id=semester_id,
             unit_id=unit_id,
         )
+        filtered_chunks = self._deduplicate_chunks(filtered_chunks)[:effective_top_k]
 
         # 3. Handle empty retrieval or below-threshold chunks gracefully
         if not filtered_chunks:
@@ -253,6 +261,39 @@ class RAGService:
                 logger.warning("Error evaluating academic filter on doc %s: %s", d_id, e)
 
         return [c for c in chunks if c.document_id in matching_doc_ids]
+
+    @staticmethod
+    def _deduplicate_chunks(chunks: List[SearchResultChunk], jaccard_threshold: float = 0.85) -> List[SearchResultChunk]:
+        """Remove exact duplicate chunks and near-identical overlapping chunks from the same document."""
+        if len(chunks) <= 1:
+            return chunks
+
+        kept: List[SearchResultChunk] = []
+        seen_keys: Set[Tuple[str, str]] = set()
+        kept_token_sets: List[Tuple[str, Set[str]]] = []
+
+        for chunk in chunks:
+            key = (chunk.document_id, str(chunk.chunk_id or chunk.chunk_index))
+            if key in seen_keys:
+                continue
+
+            tokens = set(re.findall(r"[a-z0-9]+", chunk.content.lower()))
+            is_near_dup = False
+            if tokens:
+                for kept_doc_id, kept_tokens in kept_token_sets:
+                    if kept_doc_id != chunk.document_id or not kept_tokens:
+                        continue
+                    union_size = len(tokens | kept_tokens)
+                    if union_size > 0 and (len(tokens & kept_tokens) / union_size) >= jaccard_threshold:
+                        is_near_dup = True
+                        break
+
+            if not is_near_dup:
+                seen_keys.add(key)
+                kept.append(chunk)
+                kept_token_sets.append((chunk.document_id, tokens))
+
+        return kept
 
     def extract_citations(
         self,
