@@ -20,7 +20,7 @@
   </p>
 
   <p>
-    <a href="https://campuspilotai.vercel.app"><img src="https://img.shields.io/badge/Production_Live-campuspilotai.vercel.app-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Live Demo" /></a>
+    <a href="https://campuspilotai.vercel.app"><img src="https://img.shields.io/badgce/Production_Live-campuspilotai.vercel.app-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Live Demo" /></a>
     <a href="https://github.com/GANDHIKALASI/CampusPilotAI"><img src="https://img.shields.io/badge/Source-GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub" /></a>
     <img src="https://img.shields.io/badge/Frontend-Next.js_16_%7C_React_19-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js 16" />
     <img src="https://img.shields.io/badge/Backend-FastAPI_%7C_Python_3.11-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" />
@@ -336,17 +336,6 @@ Access the client application at: `http://localhost:3000`
     </td>
   </tr>
 </table>
-
----
-
-## 🤝 Contributors
-
-| Contributor | Organization / Ecosystem | Role & Contributions |
-| :--- | :--- | :--- |
-| **[Gandhi Kalasi](https://github.com/GANDHIKALASI)** | Creator & Lead Developer | Full-stack architecture, RAG pipeline design, Supabase schema, AWS EC2 & Vercel deployment |
-| **[Antigravity](https://deepmind.google/)** | Google DeepMind | AI Engineering, RAG optimization, frontend debugging, documentation & evaluation workflows |
-| **[Claude](https://www.anthropic.com/)** | Anthropic | AI Engineering, code review, system architecture & test verification |
-| **[Codex](https://openai.com/)** | OpenAI | AI Engineering, backend automation, refactoring & tooling support |
 
 ---
 
