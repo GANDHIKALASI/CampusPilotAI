@@ -73,3 +73,4 @@ Once the backend is started on EC2:
 2. Open DevTools (F12) → **Console** and **Network**.
 3. Verify that requests hit `https://<YOUR_EC2_HOSTNAME>/api/...` and receive `200 OK`.
 4. Confirm no CORS errors appear in the browser console.
+
