@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Citation } from "@/types/database";
@@ -12,21 +12,6 @@ interface MarkdownRendererProps {
 }
 
 export function MarkdownRenderer({ content, citations, onSelectCitation }: MarkdownRendererProps) {
-  // Convert valid verified citation tokens [S1], [Source S1] to internal anchors
-  const processedContent = useMemo(() => {
-    if (!content || !citations || citations.length === 0) return content;
-
-    const validSourceIds = new Set(citations.map((c) => c.source_id.toUpperCase()));
-
-    // Match [S1], [Source S1], [Source: S1]
-    return content.replace(/\[(?:Source:?\s*)?(S\d+)(?::[^\]]*)?\]/gi, (match, sid) => {
-      const cleanId = sid.toUpperCase();
-      if (validSourceIds.has(cleanId)) {
-        return `[${cleanId}](#citation-${cleanId})`;
-      }
-      return match;
-    });
-  }, [content, citations]);
 
   return (
     <div className="markdown-content text-sm leading-relaxed text-stone-800">

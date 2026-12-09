@@ -52,9 +52,9 @@ export default function SubjectDetailPage() {
             setActiveTab("units");
           }
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (isMounted) {
-          setError(err.message || "Failed to load subject details.");
+          setError(err instanceof Error ? err.message : "Failed to load subject details.");
         }
       } finally {
         if (isMounted) {

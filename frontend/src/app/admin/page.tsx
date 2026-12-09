@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -26,7 +26,17 @@ import {
   AdminStudentItem,
   StoredDocument,
   WaitlistAdminItem,
+  PaymentRecord,
 } from "@/types/database";
+
+interface AdminSubscriptionRow {
+  id?: string;
+  user_id: string;
+  plan?: "monthly" | "yearly";
+  current_period_start?: string | null;
+  current_period_end?: string | null;
+  status?: string;
+}
 
 type AdminTab =
   | "overview"
@@ -55,8 +65,8 @@ export default function AdminDashboardPage() {
   const [students, setStudents] = useState<AdminStudentItem[]>([]);
   const [searchStudent, setSearchStudent] = useState("");
   const [documents, setDocuments] = useState<StoredDocument[]>([]);
-  const [payments, setPayments] = useState<any[]>([]);
-  const [subscriptions, setSubscriptions] = useState<any[]>([]);
+  const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [subscriptions, setSubscriptions] = useState<AdminSubscriptionRow[]>([]);
   const [waitlist, setWaitlist] = useState<WaitlistAdminItem[]>([]);
 
   // Modals
@@ -76,30 +86,7 @@ export default function AdminDashboardPage() {
     reason: "Administrative academic plan grant",
   });
 
-  useEffect(() => {
-    const supabase = createClient();
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      if (!session) {
-        router.push("/login?redirectedFrom=/admin");
-        return;
-      }
-      setAuthToken(session.access_token);
-      setUserEmail(session.user.email || "Admin");
-
-      // Verify administrative access strictly via backend verification endpoint
-      try {
-        const m = await getPlatformMetrics(session.access_token);
-        setMetrics(m);
-        setIsAuthorized(true);
-        loadTabData("overview", session.access_token);
-      } catch (err: any) {
-        setIsAuthorized(false);
-        setLoading(false);
-      }
-    });
-  }, [router]);
-
-  const loadTabData = async (tab: AdminTab, token?: string) => {
+  const loadTabData = useCallback(async (tab: AdminTab, token?: string) => {
     const t = token || authToken;
     if (!t) return;
     setLoading(true);
@@ -120,7 +107,7 @@ export default function AdminDashboardPage() {
         setPayments(pays);
       } else if (tab === "subscriptions") {
         const subs = await listAdminSubscriptions(t);
-        setSubscriptions(subs);
+        setSubscriptions(subs as unknown as AdminSubscriptionRow[]);
       } else if (tab === "waitlist") {
         const wl = await listAdminWaitlist(undefined, t);
         setWaitlist(wl);
@@ -134,7 +121,7 @@ export default function AdminDashboardPage() {
         setMetrics(m);
         setStudents(st);
         setPayments(pays);
-        setSubscriptions(subs);
+        setSubscriptions(subs as unknown as AdminSubscriptionRow[]);
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to load tab data.";
@@ -142,7 +129,30 @@ export default function AdminDashboardPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [authToken, searchStudent]);
+
+  useEffect(() => {
+    const supabase = createClient();
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (!session) {
+        router.push("/login?redirectedFrom=/admin");
+        return;
+      }
+      setAuthToken(session.access_token);
+      setUserEmail(session.user.email || "Admin");
+
+      // Verify administrative access strictly via backend verification endpoint
+      try {
+        const m = await getPlatformMetrics(session.access_token);
+        setMetrics(m);
+        setIsAuthorized(true);
+        loadTabData("overview", session.access_token);
+      } catch {
+        setIsAuthorized(false);
+        setLoading(false);
+      }
+    });
+  }, [router, loadTabData]);
 
   const handleTabChange = (tab: AdminTab) => {
     setActiveTab(tab);
@@ -174,7 +184,7 @@ export default function AdminDashboardPage() {
     if (!confirm(`Are you sure you want to mark ${student.full_name} as ${nextStatus}?`)) return;
 
     try {
-      await updateStudentStatus(student.id, nextStatus as any, authToken);
+      await updateStudentStatus(student.id, nextStatus, authToken);
       setNotice({ type: "success", message: `Updated student status to ${nextStatus}.` });
       loadTabData("students");
     } catch (err: unknown) {
@@ -1006,8 +1016,8 @@ export default function AdminDashboardPage() {
                                   await resolveSubscription(s.user_id, s.plan || "monthly", Number(days), "Manual admin renewal", authToken);
                                   setNotice({ type: "success", message: `Extended subscription by ${days} days.` });
                                   loadTabData("subscriptions");
-                                } catch (err: any) {
-                                  setNotice({ type: "error", message: err.message || "Failed to extend subscription." });
+                                } catch (err: unknown) {
+                                  setNotice({ type: "error", message: err instanceof Error ? err.message : "Failed to extend subscription." });
                                 }
                               }}
                               className="font-medium text-stone-700 hover:text-stone-950 underline cursor-pointer"
@@ -1392,7 +1402,7 @@ export default function AdminDashboardPage() {
                 <label className="block text-xs font-semibold text-stone-700 mb-1">Plan Tier</label>
                 <select
                   value={assignPlanForm.plan}
-                  onChange={(e) => setAssignPlanForm({ ...assignPlanForm, plan: e.target.value as any })}
+                  onChange={(e) => setAssignPlanForm({ ...assignPlanForm, plan: e.target.value as "monthly" | "yearly" })}
                   className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs text-stone-900 focus:outline-hidden"
                 >
                   <option value="monthly">Monthly Access (30 Days)</option>

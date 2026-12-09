@@ -45,8 +45,8 @@ export default function ChatWorkspacePage() {
     try {
       setErrorMsg(null);
       await sendMessage(chatInput.trim(), fileToSend);
-    } catch (err: any) {
-      setErrorMsg(err.message || "Failed to send message.");
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to send message.");
     }
   };
 

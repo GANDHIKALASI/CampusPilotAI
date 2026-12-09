@@ -328,8 +328,8 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                     setIsDeletingAccount(true);
                     setDeleteError(null);
                     await handleDeleteAccount(deleteConfirmationInput);
-                  } catch (err: any) {
-                    setDeleteError(err.message || "Failed to delete account");
+                  } catch (err: unknown) {
+                    setDeleteError(err instanceof Error ? err.message : "Failed to delete account");
                     setIsDeletingAccount(false);
                   }
                 }}

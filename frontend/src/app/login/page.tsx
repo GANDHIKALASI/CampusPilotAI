@@ -13,7 +13,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const checkRoleAndRedirect = (user: any) => {
+  const checkRoleAndRedirect = (user: { email?: string; app_metadata?: Record<string, unknown> }) => {
     const adminList = ["buggandhi@proton.me", "admin@campuspilot.ai", "administrator@campuspilot.ai"];
     const appMeta = (user.app_metadata || {}) as Record<string, unknown>;
     const userEmail = (user.email || "").toLowerCase();

@@ -5,8 +5,7 @@ import React, {
   useContext,
   useState,
   useEffect,
-  useRef,
-  useMemo,
+  useCallback,
   ReactNode,
 } from "react";
 import { useRouter, usePathname } from "next/navigation";
@@ -29,7 +28,6 @@ import {
   getPaymentHistory,
   deleteMyAccount,
   getCurriculum,
-  getSubjectDetail,
 } from "@/lib/api";
 import {
   Conversation,
@@ -40,7 +38,6 @@ import {
   CreditStatus,
   PaymentRecord,
   SemesterItem,
-  SubjectDetailResponse,
 } from "@/types/database";
 
 interface DashboardContextType {
@@ -152,39 +149,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const [uploadModalError, setUploadModalError] = useState<string | null>(null);
   const [uploadModalLoading, setUploadModalLoading] = useState(false);
 
-  // ===========================================================================
-  // 1. Initial Authentication & Lifecycle
-  // ===========================================================================
-  useEffect(() => {
-    const supabase = createClient();
-
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (!session || !session.user) {
-        router.push("/login?redirectedFrom=" + encodeURIComponent(pathname || "/dashboard"));
-        return;
-      }
-      const email = session.user.email || "Student";
-      setUserEmail(email);
-      setAuthToken(session.access_token);
-      loadInitialData(session.access_token);
-    });
-
-    const {
-      data: { subscription: authSub },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session) {
-        router.push("/login");
-      } else {
-        setAuthToken(session.access_token);
-      }
-    });
-
-    return () => {
-      authSub.unsubscribe();
-    };
-  }, [router]);
-
-  const loadInitialData = async (token: string) => {
+  const loadInitialData = useCallback(async (token: string) => {
     setInitialLoading(true);
     try {
       // 1. Load Conversations
@@ -235,7 +200,39 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     } finally {
       setInitialLoading(false);
     }
-  };
+  }, []);
+
+  // ===========================================================================
+  // 1. Initial Authentication & Lifecycle
+  // ===========================================================================
+  useEffect(() => {
+    const supabase = createClient();
+
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (!session || !session.user) {
+        router.push("/login?redirectedFrom=" + encodeURIComponent(pathname || "/dashboard"));
+        return;
+      }
+      const email = session.user.email || "Student";
+      setUserEmail(email);
+      setAuthToken(session.access_token);
+      loadInitialData(session.access_token);
+    });
+
+    const {
+      data: { subscription: authSub },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!session) {
+        router.push("/login");
+      } else {
+        setAuthToken(session.access_token);
+      }
+    });
+
+    return () => {
+      authSub.unsubscribe();
+    };
+  }, [router, pathname, loadInitialData]);
 
   const refreshBillingAndCredits = async () => {
     if (!authToken) return;

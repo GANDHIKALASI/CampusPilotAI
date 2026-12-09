@@ -5,6 +5,31 @@ import Image from "next/image";
 import { createPaymentOrder, verifyPayment } from "@/lib/api";
 import { SubscriptionStatus } from "@/types/database";
 
+interface RazorpayPaymentResponse {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}
+
+interface RazorpayFailureResponse {
+  error?: {
+    description?: string;
+  };
+}
+
+interface RazorpayInstance {
+  on: (event: string, handler: (response: RazorpayFailureResponse) => void) => void;
+  open: () => void;
+}
+
+interface RazorpayConstructor {
+  new (options: Record<string, unknown>): RazorpayInstance;
+}
+
+interface RazorpayWindow extends Window {
+  Razorpay?: RazorpayConstructor;
+}
+
 interface PricingModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -31,7 +56,7 @@ export function PricingModal({
 
   const loadRazorpayScript = (): Promise<boolean> => {
     return new Promise((resolve) => {
-      if ((window as any).Razorpay) {
+      if ((window as RazorpayWindow).Razorpay) {
         resolve(true);
         return;
       }
@@ -72,7 +97,7 @@ export function PricingModal({
         theme: {
           color: "#1C1917", // CampusPilot stone-900
         },
-        handler: async function (response: any) {
+        handler: async function (response: RazorpayPaymentResponse) {
           try {
             setLoading(true);
             const verifyRes = await verifyPayment(
@@ -105,8 +130,12 @@ export function PricingModal({
       };
 
       // Open Razorpay Standard Checkout
-      const rzp = new (window as any).Razorpay(options);
-      rzp.on("payment.failed", function (response: any) {
+      const RazorpayCtor = (window as RazorpayWindow).Razorpay;
+      if (!RazorpayCtor) {
+        throw new Error("Razorpay checkout is unavailable.");
+      }
+      const rzp = new RazorpayCtor(options);
+      rzp.on("payment.failed", function (response: RazorpayFailureResponse) {
         setErrorMsg(response.error?.description || "Payment was cancelled or failed.");
         setLoading(false);
       });

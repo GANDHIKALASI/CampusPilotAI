@@ -31,8 +31,8 @@ export default function AccountSettingsPage() {
       setProfileMsg(null);
       await updateProfile(fullName, institution);
       setProfileMsg({ type: "success", text: "Profile details updated successfully." });
-    } catch (err: any) {
-      setProfileMsg({ type: "error", text: err.message || "Failed to update profile." });
+    } catch (err: unknown) {
+      setProfileMsg({ type: "error", text: err instanceof Error ? err.message : "Failed to update profile." });
     } finally {
       setProfileSaving(false);
     }
@@ -60,8 +60,8 @@ export default function AccountSettingsPage() {
       setPasswordMsg({ type: "success", text: "Password updated successfully." });
       setNewPassword("");
       setConfirmPassword("");
-    } catch (err: any) {
-      setPasswordMsg({ type: "error", text: err.message || "Failed to update password." });
+    } catch (err: unknown) {
+      setPasswordMsg({ type: "error", text: err instanceof Error ? err.message : "Failed to update password." });
     } finally {
       setPasswordSaving(false);
     }

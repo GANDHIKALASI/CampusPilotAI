@@ -103,12 +103,12 @@ export function SourceDetailModal({ citation, isOpen, onClose }: CitationViewerP
               <>
                 {citation.academic_context.semester_id && (
                   <span className="rounded-md bg-stone-100 px-2 py-1 font-medium text-stone-700">
-                    Semester {citation.academic_context.semester_id}
+                    Semester {String(citation.academic_context.semester_id)}
                   </span>
                 )}
                 {citation.academic_context.subject_name && (
                   <span className="rounded-md bg-stone-100 px-2 py-1 font-medium text-stone-700">
-                    {citation.academic_context.subject_name}
+                    {String(citation.academic_context.subject_name)}
                   </span>
                 )}
               </>

@@ -106,18 +106,20 @@ export default function CampusPilotPage() {
 
   // Initialize ephemeral visitor session
   useEffect(() => {
-    let sid = sessionStorage.getItem("campuspilot_visitor_sid");
-    if (!sid) {
-      sid = "vis_" + Math.random().toString(36).substring(2, 11) + "_" + Date.now();
-      sessionStorage.setItem("campuspilot_visitor_sid", sid);
-    }
-    setVisitorSessionId(sid);
+    queueMicrotask(() => {
+      let sid = sessionStorage.getItem("campuspilot_visitor_sid");
+      if (!sid) {
+        sid = "vis_" + Math.random().toString(36).substring(2, 11) + "_" + Date.now();
+        sessionStorage.setItem("campuspilot_visitor_sid", sid);
+      }
+      setVisitorSessionId(sid);
 
-    const savedCount = parseInt(sessionStorage.getItem("campuspilot_visitor_count") || "0", 10);
-    setVisitorCount(savedCount);
-    if (savedCount >= 3) {
-      setIsLimitReached(true);
-    }
+      const savedCount = parseInt(sessionStorage.getItem("campuspilot_visitor_count") || "0", 10);
+      setVisitorCount(savedCount);
+      if (savedCount >= 3) {
+        setIsLimitReached(true);
+      }
+    });
   }, []);
 
   // Check auth state

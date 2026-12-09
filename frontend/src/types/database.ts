@@ -37,7 +37,7 @@ export interface Citation {
   chunk_id?: string;
   scope?: string;
   snippet?: string;
-  academic_context?: Record<string, any> | null;
+  academic_context?: Record<string, string | number | boolean | null | undefined> | null;
 }
 
 export interface Message {
@@ -131,7 +131,8 @@ export interface PaymentRecord {
   id: string;
   user_id: string;
   plan: 'monthly' | 'yearly';
-  amount_inr: number;
+  amount_inr?: number;
+  amount_paise?: number;
   currency: string;
   razorpay_order_id: string;
   razorpay_payment_id?: string | null;

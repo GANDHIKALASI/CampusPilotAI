@@ -1,6 +1,21 @@
 import { ChatMessage, ChatRequest, ChatResponse, HealthResponse } from '@/types/chat';
 import { ChunkedDocumentResponse, DocumentExtractionResponse } from '@/types/document';
-import { Conversation, Message, Citation, StoredDocument, WaitlistSubmissionResult, SubscriptionStatus, FullCurriculumResponse, SubjectDetailResponse } from '@/types/database';
+import {
+  Conversation,
+  Message,
+  Citation,
+  StoredDocument,
+  WaitlistSubmissionResult,
+  SubscriptionStatus,
+  FullCurriculumResponse,
+  SubjectDetailResponse,
+  StudentProfile,
+  CreditTransaction,
+  PaymentRecord,
+  PlatformMetrics,
+  AdminStudentItem,
+  WaitlistAdminItem,
+} from '@/types/database';
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
@@ -357,7 +372,7 @@ export async function chunkDocument(
 // Student Profile & Credits API
 // =============================================================================
 
-export async function getMyProfile(token?: string): Promise<any> {
+export async function getMyProfile(token?: string): Promise<StudentProfile> {
   const res = await fetch(`${API_BASE_URL}/profile`, {
     method: 'GET',
     headers: getAuthHeaders(token),
@@ -369,7 +384,7 @@ export async function getMyProfile(token?: string): Promise<any> {
 export async function updateMyProfile(
   payload: { full_name?: string; institution?: string },
   token?: string
-): Promise<any> {
+): Promise<StudentProfile> {
   const res = await fetch(`${API_BASE_URL}/profile`, {
     method: 'PATCH',
     headers: getAuthHeaders(token),
@@ -394,7 +409,7 @@ export async function getCreditBalance(token?: string): Promise<{
   return res.json();
 }
 
-export async function getCreditHistory(token?: string): Promise<any[]> {
+export async function getCreditHistory(token?: string): Promise<CreditTransaction[]> {
   const res = await fetch(`${API_BASE_URL}/credits/history`, {
     method: 'GET',
     headers: getAuthHeaders(token),
@@ -440,7 +455,7 @@ export async function verifyPayment(
     razorpay_signature: string;
   },
   token?: string
-): Promise<{ status: string; message: string; plan: string; subscription: any }> {
+): Promise<{ status: string; message: string; plan: string; subscription: SubscriptionStatus }> {
   const res = await fetch(`${API_BASE_URL}/payments/verify`, {
     method: 'POST',
     headers: getAuthHeaders(token),
@@ -466,7 +481,7 @@ export async function getCurrentSubscription(token?: string): Promise<Subscripti
   return res.json();
 }
 
-export async function getPaymentHistory(token?: string): Promise<any[]> {
+export async function getPaymentHistory(token?: string): Promise<PaymentRecord[]> {
   const res = await fetch(`${API_BASE_URL}/payments/history`, {
     method: 'GET',
     headers: getAuthHeaders(token),
@@ -479,7 +494,7 @@ export async function getPaymentHistory(token?: string): Promise<any[]> {
 // Administrative Dashboard API
 // =============================================================================
 
-export async function getPlatformMetrics(token?: string): Promise<any> {
+export async function getPlatformMetrics(token?: string): Promise<PlatformMetrics> {
   const res = await fetch(`${API_BASE_URL}/admin/metrics`, {
     method: 'GET',
     headers: getAuthHeaders(token),
@@ -488,7 +503,7 @@ export async function getPlatformMetrics(token?: string): Promise<any> {
   return res.json();
 }
 
-export async function listAdminStudents(search?: string, token?: string): Promise<any[]> {
+export async function listAdminStudents(search?: string, token?: string): Promise<AdminStudentItem[]> {
   const qs = search ? `?search=${encodeURIComponent(search)}` : '';
   const res = await fetch(`${API_BASE_URL}/admin/students${qs}`, {
     method: 'GET',
@@ -507,7 +522,7 @@ export async function createStudentAccount(
     role?: string;
   },
   token?: string
-): Promise<any> {
+): Promise<AdminStudentItem> {
   const res = await fetch(`${API_BASE_URL}/admin/students`, {
     method: 'POST',
     headers: getAuthHeaders(token),
@@ -528,7 +543,7 @@ export async function updateStudentStatus(
   studentId: string,
   status: 'active' | 'suspended' | 'deactivated',
   token?: string
-): Promise<any> {
+): Promise<Record<string, unknown>> {
   const res = await fetch(`${API_BASE_URL}/admin/students/${studentId}/status`, {
     method: 'PATCH',
     headers: getAuthHeaders(token),
@@ -544,7 +559,7 @@ export async function assignStudentPlan(
   days: number,
   reason: string,
   token?: string
-): Promise<any> {
+): Promise<Record<string, unknown>> {
   const res = await fetch(`${API_BASE_URL}/admin/students/${studentId}/plan`, {
     method: 'POST',
     headers: getAuthHeaders(token),
@@ -554,7 +569,7 @@ export async function assignStudentPlan(
   return res.json();
 }
 
-export async function listAdminPayments(token?: string): Promise<any[]> {
+export async function listAdminPayments(token?: string): Promise<PaymentRecord[]> {
   const res = await fetch(`${API_BASE_URL}/admin/payments`, {
     method: 'GET',
     headers: getAuthHeaders(token),
@@ -563,7 +578,7 @@ export async function listAdminPayments(token?: string): Promise<any[]> {
   return res.json();
 }
 
-export async function listAdminSubscriptions(token?: string): Promise<any[]> {
+export async function listAdminSubscriptions(token?: string): Promise<Record<string, unknown>[]> {
   const res = await fetch(`${API_BASE_URL}/admin/subscriptions`, {
     method: 'GET',
     headers: getAuthHeaders(token),
@@ -578,7 +593,7 @@ export async function resolveSubscription(
   days: number,
   reason: string,
   token?: string
-): Promise<any> {
+): Promise<Record<string, unknown>> {
   const qs = new URLSearchParams({
     student_id: studentId,
     plan,
@@ -593,7 +608,7 @@ export async function resolveSubscription(
   return res.json();
 }
 
-export async function listAdminWaitlist(status?: string, token?: string): Promise<any[]> {
+export async function listAdminWaitlist(status?: string, token?: string): Promise<WaitlistAdminItem[]> {
   const qs = status ? `?status=${encodeURIComponent(status)}` : '';
   const res = await fetch(`${API_BASE_URL}/admin/waitlist${qs}`, {
     method: 'GET',
@@ -607,7 +622,7 @@ export async function updateWaitlistStatus(
   entryId: string,
   status: 'pending' | 'approved' | 'rejected' | 'contacted',
   token?: string
-): Promise<any> {
+): Promise<WaitlistAdminItem> {
   const res = await fetch(`${API_BASE_URL}/admin/waitlist/${entryId}`, {
     method: 'PATCH',
     headers: getAuthHeaders(token),
@@ -617,7 +632,7 @@ export async function updateWaitlistStatus(
   return res.json();
 }
 
-export async function deleteSharedDocument(documentId: string, token?: string): Promise<any> {
+export async function deleteSharedDocument(documentId: string, token?: string): Promise<Record<string, unknown>> {
   const res = await fetch(`${API_BASE_URL}/admin/documents/${documentId}`, {
     method: 'DELETE',
     headers: getAuthHeaders(token),
@@ -626,7 +641,7 @@ export async function deleteSharedDocument(documentId: string, token?: string): 
   return res.json();
 }
 
-export async function deletePersonalDocument(documentId: string, token?: string): Promise<any> {
+export async function deletePersonalDocument(documentId: string, token?: string): Promise<Record<string, unknown>> {
   const res = await fetch(`${API_BASE_URL}/documents/${documentId}`, {
     method: 'DELETE',
     headers: getAuthHeaders(token),
@@ -644,7 +659,7 @@ export async function deletePersonalDocument(documentId: string, token?: string)
   return res.json();
 }
 
-export async function deleteMyAccount(token?: string): Promise<any> {
+export async function deleteMyAccount(token?: string): Promise<Record<string, unknown>> {
   const res = await fetch(`${API_BASE_URL}/account/me`, {
     method: 'DELETE',
     headers: getAuthHeaders(token),
@@ -662,7 +677,7 @@ export async function deleteMyAccount(token?: string): Promise<any> {
   return res.json();
 }
 
-export async function deleteAdminStudent(studentId: string, token?: string): Promise<any> {
+export async function deleteAdminStudent(studentId: string, token?: string): Promise<Record<string, unknown>> {
   const res = await fetch(`${API_BASE_URL}/admin/students/${studentId}`, {
     method: 'DELETE',
     headers: getAuthHeaders(token),

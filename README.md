@@ -339,6 +339,17 @@ Access the client application at: `http://localhost:3000`
 
 ---
 
+## 🤝 Contributors
+
+| Contributor | Organization / Ecosystem | Role & Contributions |
+| :--- | :--- | :--- |
+| **[Gandhi Kalasi](https://github.com/GANDHIKALASI)** | Creator & Lead Developer | Full-stack architecture, RAG pipeline design, Supabase schema, AWS EC2 & Vercel deployment |
+| **[Antigravity](https://deepmind.google/)** | Google DeepMind | AI Engineering, RAG optimization, frontend debugging, documentation & evaluation workflows |
+| **[Claude](https://www.anthropic.com/)** | Anthropic | AI Engineering, code review, system architecture & test verification |
+| **[Codex](https://openai.com/)** | OpenAI | AI Engineering, backend automation, refactoring & tooling support |
+
+---
+
 ## 🌟 Support & Contributions
 
 If CampusPilot AI helps your learning journey or provides insight into building verified RAG systems:
